@@ -4,7 +4,7 @@
 
 Can a large language model screen financial statements for signs of material misstatement, and does the *order* in which it reasons change its judgment? This repository tests a frozen LLM under two reasoning orders, **performance-first** (growth, margins and ROA, the headline story management leads with) and **quality-first** (accruals, cash conversion, receivables, inventory and soft assets). Each order runs with three knowledge settings: no retrieval, a static retrieval bundle, and a **search agent** that decides for itself what to look up. Classical models trained on the same data serve as baselines. Two frozen models are compared: open-weight **Qwen3-8B** and **Claude Sonnet 5.5**.
 
-**Key findings (60 balanced out-of-sample test cases).** A trained XGBoost on 28 accounting items (AUC 0.76) beats every LLM setting (AUC 0.45–0.61, all CIs include chance). The reasoning order matters mainly when the model searches: with the agent, performance-first lowers the risk score by 2.6 points for Qwen and 2.0 for Claude (Claude: 95% CI [−4.0, −0.1], Wilcoxon p = 0.04, uncorrected). The agent does not beat static retrieval, but its logs show the mechanism: quality-first reasoning makes both models look up more earnings-quality items.
+**Key findings (60 balanced out-of-sample test cases).** A trained XGBoost on 28 accounting items (AUC 0.76) beats every LLM setting (AUC 0.45–0.61, all CIs include chance). The reasoning order matters mainly when the model searches: with the agent, performance-first lowers the risk score by 2.6 points for Qwen and 2.0 for Claude (Claude: 95% CI [−4.0, −0.1], Wilcoxon p = 0.04, uncorrected). The agent does not beat static retrieval, but its logs show the mechanism: quality-first reasoning makes both models look up more earnings-quality items. Showing 8 labelled 1991–99 examples in context (few-shot) lifts Claude's AUPRC by +0.05 to +0.07 under all three orders, but does not help Qwen3-8B; XGBoost stays ahead.
 
 ![Framework](assets/framework.png)
 
@@ -227,6 +227,19 @@ p-values are not corrected for the six tests.
 | Qwen3-8B | qual | 156 | 46% | 24% | 28% | 80% |
 | Claude Sonnet 5.5 | perf | 37 | 43% | 46% | 3% | 33% |
 | Claude Sonnet 5.5 | qual | 63 | 56% | 38% | 2% | 40% |
+
+**Few-shot calibration** (response to CP3 feedback that the LLMs are zero-shot). Each case is preceded by 8 labelled firm-years from 1991–1999 (4 later-AAER, 4 not; firms in the dev/test sets excluded). Paired change versus the same condition without examples, 2,000 case-bootstrap resamples:
+
+| Model | Condition | Few-shot AUC | Few-shot AUPRC [95% CI] | ΔAUC | ΔAUPRC [95% CI] |
+|---|---|---|---|---|---|
+| Qwen3-8B | direct | 0.531 | 0.524 [0.37, 0.69] | +0.001 | −0.004 [−0.050, +0.056] |
+| Qwen3-8B | perf | 0.522 | 0.517 [0.37, 0.68] | −0.047 | −0.037 [−0.111, +0.034] |
+| Qwen3-8B | qual | 0.510 | 0.521 [0.37, 0.68] | −0.100 | −0.058 [−0.165, +0.040] |
+| Claude Sonnet 5.5 | direct | 0.606 | 0.617 [0.46, 0.77] | +0.076 | +0.049 [−0.017, +0.120] |
+| Claude Sonnet 5.5 | perf | 0.562 | 0.611 [0.44, 0.77] | +0.032 | **+0.074 [+0.005, +0.140]** |
+| Claude Sonnet 5.5 | qual | 0.584 | **0.631 [0.46, 0.78]** | +0.059 | +0.062 [−0.014, +0.139] |
+
+In-context supervision helps the frontier model consistently (only the perf-first gain excludes zero, uncorrected) and not the 8B model; with examples, order sensitivity shrinks (|Δ| Claude 3.2, Qwen 4.2; Wilcoxon p = 0.21, 0.92). Qwen's few-shot run used an L4 (bf16) instead of the A100 used for the main grid. Instruction tuning the open model is future work.
 
 **Limitations.** n = 60 gives wide intervals; Qwen uses only 3–5 distinct risk scores; performance-first is a numbers-only proxy for management narrative (8-K/MD&A text is future work); per-condition dev thresholds make raw red-flag reversal rates hard to compare across orders.
 <!-- RESULTS:END -->

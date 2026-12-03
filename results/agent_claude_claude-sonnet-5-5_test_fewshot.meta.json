@@ -1,0 +1,67 @@
+{
+  "backend": "claude",
+  "model": "claude-sonnet-5-5",
+  "split": "test",
+  "n": 60,
+  "seed": 11,
+  "budget": 4,
+  "top_k": 3,
+  "retriever": "e5:intfloat/e5-base-v2",
+  "conditions": [
+    "direct-fewshot",
+    "perf-fewshot",
+    "qual-fewshot"
+  ],
+  "started": "2026-12-03 17:12:17",
+  "shots": 8,
+  "fewshot_examples": [
+    {
+      "example": 1,
+      "gvkey": 6598,
+      "fyear": 1992,
+      "label": 1
+    },
+    {
+      "example": 2,
+      "gvkey": 25086,
+      "fyear": 1993,
+      "label": 0
+    },
+    {
+      "example": 3,
+      "gvkey": 12702,
+      "fyear": 1998,
+      "label": 0
+    },
+    {
+      "example": 4,
+      "gvkey": 61565,
+      "fyear": 1998,
+      "label": 0
+    },
+    {
+      "example": 5,
+      "gvkey": 3827,
+      "fyear": 1993,
+      "label": 0
+    },
+    {
+      "example": 6,
+      "gvkey": 10232,
+      "fyear": 1998,
+      "label": 1
+    },
+    {
+      "example": 7,
+      "gvkey": 4675,
+      "fyear": 1996,
+      "label": 1
+    },
+    {
+      "example": 8,
+      "gvkey": 3144,
+      "fyear": 1997,
+      "label": 1
+    }
+  ]
+}
