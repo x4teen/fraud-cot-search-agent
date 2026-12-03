@@ -39,12 +39,13 @@ Can a large language model screen financial statements for signs of material mis
 │   ├── run_agent.py                 runs the condition grid on the same cases
 │   ├── evaluate_agent.py            comparison table, order bias, knowledge gain, bootstrap CIs, figures
 │   ├── evaluate.py                  CP2 evaluation
+│   ├── fewshot.py                   labelled 1991-99 example packets for the few-shot conditions
 │   ├── check_run.py                 sanity check of a results file (parse rate, order effect, searches)
 │   └── show_trace.py                pretty-prints an agent session
 ├── scripts/
 │   ├── demo.sh                      one-command demo (training snapshot + 4-case agent batch)
 │   └── update_readme_results.py     pastes results/tables/comparison.md into this README
-├── tests/test_agent.py              17 tests: parser, budget cutoff, leakage, retrieval determinism, prompt symmetry, schema
+├── tests/test_agent.py              19 tests: parser, budget cutoff, leakage, retrieval determinism, prompt symmetry, schema
 └── results/                         logs, training curves, checkpoints, session logs, tables, figures
 ```
 
@@ -133,6 +134,11 @@ python -m src.check_run results/agent_hf_Qwen-Qwen3-8B_dev.jsonl
 python -m src.run_agent --backend hf --model Qwen/Qwen3-8B --split test --n 60
 python -m src.run_agent --backend claude --model claude-sonnet-5-5 --split dev --n 20
 python -m src.run_agent --backend claude --model claude-sonnet-5-5 --split test --n 60
+
+# 3b) few-shot calibration (CP3 feedback): 8 labelled 1991-99 examples before each case
+python -m src.run_agent --backend hf --model Qwen/Qwen3-8B --split dev  --n 20 --conditions direct-fewshot perf-fewshot qual-fewshot
+python -m src.run_agent --backend hf --model Qwen/Qwen3-8B --split test --n 60 --conditions direct-fewshot perf-fewshot qual-fewshot
+#     (same two lines with --backend claude --model claude-sonnet-5-5; output: results/agent_*_fewshot.jsonl)
 
 # 4) evaluation: tables + figures in results/tables and results/figures
 python -m src.evaluate_agent --tau-from-dev

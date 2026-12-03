@@ -73,14 +73,26 @@ class Session:
 
 class SearchAgent:
     def __init__(self, backend, budget: int = 4, top_k: int = 3, max_new_tokens: int = 1024,
-                 max_retries: int = 1, verbose: bool = False):
+                 max_retries: int = 1, verbose: bool = False,
+                 fewshot: tuple[str, list[str]] | None = None):
         self.backend, self.B, self.k = backend, budget, top_k
         self.max_new, self.max_retries, self.verbose = max_new_tokens, max_retries, verbose
+        self.fewshot = fewshot  # (prompt block, example ids) for the *-fewshot conditions
+
+    def _context(self, knowledge: str, tools: ToolBox) -> tuple[str | None, list[str]]:
+        """Material inserted into the prompt: static bundle, few-shot block, or none."""
+        if knowledge == "static":
+            return tools.static_context()
+        if knowledge == "fewshot":
+            if self.fewshot is None:
+                raise ValueError("fewshot condition needs SearchAgent(fewshot=...)")
+            return self.fewshot
+        return None, []
 
     # ---------------------------------------------------------------- open models
     def _new_session(self, case: Case, condition: str, tools: ToolBox) -> Session:
         _, knowledge = split(condition)
-        ctx, ids = tools.static_context() if knowledge == "static" else (None, [])
+        ctx, ids = self._context(knowledge, tools)
         prompt = build_prompt(case.packet, condition, self.B, ctx)
         return Session(case, condition, prompt, self.backend.format(SYSTEM, prompt), tools, ids,
                        out=prefill(condition))
@@ -152,7 +164,7 @@ class SearchAgent:
         import anthropic
         client = _claude_client()
         order, knowledge = split(condition)
-        ctx, ids = tools.static_context() if knowledge == "static" else (None, [])
+        ctx, ids = self._context(knowledge, tools)
         prompt = build_prompt(case.packet, condition, self.B, ctx, native_tools=True)
         s = Session(case, condition, prompt, "", tools, ids)
         effort = eff_d if order == "direct" else eff_c

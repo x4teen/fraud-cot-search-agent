@@ -30,7 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 TABLES, FIGS = RESULTS / "tables", RESULTS / "figures"
 ORDER = ["B0_random", "B1_logreg_ratios", "B2_xgboost_raw28", "direct-none", "perf-none",
-         "qual-none", "perf-static", "qual-static", "perf-agent", "qual-agent"]
+         "qual-none", "perf-static", "qual-static", "perf-agent", "qual-agent",
+         "direct-fewshot", "perf-fewshot", "qual-fewshot"]
 
 
 def short(model: str) -> str:
@@ -38,7 +39,9 @@ def short(model: str) -> str:
 
 
 def load(split: str) -> pd.DataFrame:
-    files = sorted(RESULTS.glob(f"agent_*_{split}.jsonl"))
+    # main grid + few-shot runs (demo/smoke files are excluded)
+    files = sorted(RESULTS.glob(f"agent_*_{split}.jsonl")) + \
+        sorted(RESULTS.glob(f"agent_*_{split}_fewshot.jsonl"))
     if not files:
         return pd.DataFrame()
     df = pd.concat([pd.read_json(f, lines=True) for f in files], ignore_index=True)

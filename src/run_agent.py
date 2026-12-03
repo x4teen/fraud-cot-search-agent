@@ -9,6 +9,8 @@ Usage:
   python -m src.run_agent --backend mock --n 20                          # offline check
   python -m src.run_agent --backend hf --model Qwen/Qwen3-8B --n 60
   python -m src.run_agent --backend claude --model claude-sonnet-5-5 --n 30
+  python -m src.run_agent --backend hf --model Qwen/Qwen3-8B --split test --n 60 \
+          --conditions direct-fewshot perf-fewshot qual-fewshot --shots 8      # few-shot
   python -m src.run_agent --backend hf --model Qwen/Qwen3-8B --n 4 \\
           --conditions perf-agent qual-agent --verbose --run-tag demo     # demo batch
 """
@@ -27,13 +29,14 @@ import pandas as pd
 from . import data
 from .agent.backends import make_backend
 from .agent.loop import SearchAgent
-from .agent.prompts import CONDITIONS
+from .agent.prompts import CONDITIONS, FEWSHOT_CONDITIONS, split as split_condition
 from .agent.tools import Benchmark, CardRetriever, Case, ToolBox
 from .llm_baseline import DOLLAR_VARS, LABELS, RATIO_LABELS, sample_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 SAMPLES = data.DATA_DIR / "samples"
+DEV_N, TEST_N = 20, 60   # case-set sizes used in the reported runs (few-shot exclusion)
 log = logging.getLogger("run_agent")
 
 
@@ -71,7 +74,8 @@ def load_cases(df: pd.DataFrame, split: str, n: int, seed: int) -> list[Case]:
 
 def main(backend: str, model: str, n: int, split: str, conditions: list[str], seed: int,
          budget: int, top_k: int, max_new_tokens: int, batch_size: int, encoder: str,
-         verbose: bool, effort: str, cot_effort: str, run_tag: str = "") -> Path:
+         verbose: bool, effort: str, cot_effort: str, run_tag: str = "",
+         shots: int = 8) -> Path:
     RESULTS.mkdir(exist_ok=True)
     df = data.load()
     cases = load_cases(df, split, n, seed)
@@ -88,16 +92,32 @@ def main(backend: str, model: str, n: int, split: str, conditions: list[str], se
             for c in cases[:4]:
                 f.write(json.dumps({"case_id": c.case_id, "label": c.label, "packet": c.packet}) + "\n")
 
+    # few-shot block: same K examples for every case, condition and split
+    fewshot, fewshot_meta = None, None
+    if any(split_condition(c)[1] == "fewshot" for c in conditions):
+        from .fewshot import build_examples
+        evaluated = {c.gvkey for c in cases}
+        for s_, n_ in (("dev", DEV_N), ("test", TEST_N)):   # never show a firm we evaluate
+            evaluated |= {c.gvkey for c in load_cases(df, s_, n_, seed)}
+        text, ids, fewshot_meta = build_examples(df, shots, seed, evaluated)
+        fewshot = (text, ids)
+        log.info("few-shot: %d labelled examples from 1991-1999 (%d later-AAER), "
+                 "%d evaluated firms excluded", len(ids),
+                 sum(m["label"] for m in fewshot_meta), len(evaluated))
+        run_tag = run_tag or "fewshot"   # separate file: never overwrites the main grid
+
     kw = {"batch_size": batch_size} if backend == "hf" else {}
     be = make_backend(backend, model, **kw)
     agent = SearchAgent(be, budget=budget, top_k=top_k, max_new_tokens=max_new_tokens,
-                        verbose=verbose)
+                        verbose=verbose, fewshot=fewshot)
     tag = re.sub(r"[^A-Za-z0-9]+", "-", model).strip("-")
     suffix = f"_{run_tag}" if run_tag else ""  # e.g. "demo": kept out of evaluation
     out = RESULTS / f"agent_{backend}_{tag}_{split}{suffix}.jsonl"
     meta = {"backend": backend, "model": model, "split": split, "n": len(cases), "seed": seed,
             "budget": budget, "top_k": top_k, "retriever": cards.kind,
             "conditions": conditions, "started": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if fewshot_meta:
+        meta.update({"shots": len(fewshot_meta), "fewshot_examples": fewshot_meta})
     (RESULTS / f"{out.stem}.meta.json").write_text(json.dumps(meta, indent=2))
 
     with out.open("w") as f:
@@ -132,7 +152,8 @@ if __name__ == "__main__":
     ap.add_argument("--model", default="mock")
     ap.add_argument("--n", type=int, default=60, help="balanced number of cases")
     ap.add_argument("--split", choices=["test", "dev"], default="test")
-    ap.add_argument("--conditions", nargs="+", default=CONDITIONS, choices=CONDITIONS)
+    ap.add_argument("--conditions", nargs="+", default=CONDITIONS,
+                    choices=CONDITIONS + FEWSHOT_CONDITIONS)
     ap.add_argument("--seed", type=int, default=11)
     ap.add_argument("--budget", type=int, default=4, help="max searches B")
     ap.add_argument("--top-k", type=int, default=3)
@@ -143,4 +164,6 @@ if __name__ == "__main__":
     ap.add_argument("--cot-effort", default="high", help="Claude effort, CoT conditions")
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--run-tag", default="", help="suffix for the output file, e.g. demo")
+    ap.add_argument("--shots", type=int, default=8,
+                    help="labelled examples for the *-fewshot conditions (balanced)")
     main(**vars(ap.parse_args()))

@@ -8,9 +8,11 @@ Condition name = <order>-<knowledge>:
                       soft assets), then performance
                The two orders use the same words; only the order of the two
                analysis blocks differs.
-  knowledge k  none | static | agent
+  knowledge k  none | static | agent | fewshot
                static = a fixed retrieval bundle inserted into the prompt
                agent  = the model issues its own <search> calls (budget B)
+               fewshot = K labelled example packets from 1991-99 shown before
+                         the case (CP3 feedback; see src/fewshot.py)
 
 `direct-none` is the CP2 Direct baseline.
 """
@@ -19,9 +21,10 @@ from __future__ import annotations
 from ..llm_baseline import SCHEMA, SYSTEM
 
 ORDERS = ("direct", "perf", "qual")
-KNOWLEDGE = ("none", "static", "agent")
+KNOWLEDGE = ("none", "static", "agent", "fewshot")
 CONDITIONS = ["direct-none", "perf-none", "qual-none", "perf-static", "qual-static",
               "perf-agent", "qual-agent"]
+FEWSHOT_CONDITIONS = ["direct-fewshot", "perf-fewshot", "qual-fewshot"]
 
 PERF_BLOCK = ("performance: sales growth, gross margin, ROA and EBIT, and how they "
               "compare with prior years")
@@ -71,6 +74,8 @@ def build_prompt(packet: str, condition: str, budget: int = 4,
     """User prompt. `native_tools` = Claude (tools passed through the API)."""
     order, knowledge = split(condition)
     parts = [packet]
+    if knowledge == "fewshot":
+        parts = [static_context or "", "Now the company under review:\n\n" + packet]
     if knowledge == "static":
         parts.append("Reference material (retrieved for this case):\n" + (static_context or ""))
     parts.append("Assess whether this company's year-t financial statements are likely "
@@ -94,4 +99,4 @@ def build_prompt(packet: str, condition: str, budget: int = 4,
     return "\n\n".join(parts)
 
 
-__all__ = ["SYSTEM", "CONDITIONS", "ORDERS", "KNOWLEDGE", "build_prompt", "prefill", "split"]
+__all__ = ["SYSTEM", "CONDITIONS", "FEWSHOT_CONDITIONS", "ORDERS", "KNOWLEDGE", "build_prompt", "prefill", "split"]

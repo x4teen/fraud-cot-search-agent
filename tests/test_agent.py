@@ -183,3 +183,23 @@ def test_check_run_reads_a_results_file(case, box, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "parse rate 100%" in out
     assert "identical on how many cases (of 1): {'none': 0, 'agent': 0}" in out
+
+
+# ---------------------------------------------------------------- few-shot (CP3 feedback)
+def test_fewshot_examples_are_early_balanced_and_exclude_firms(frame):
+    from src.fewshot import build_examples
+    text, ids, meta = build_examples(frame, 4, seed=1, exclude_gvkeys={1003, 1004})
+    assert len(ids) == 4 and sum(m["label"] for m in meta) == 2
+    assert all(m["fyear"] <= 1999 for m in meta)
+    assert not {m["gvkey"] for m in meta} & {1003, 1004}
+    assert text.count("Outcome:") == 4 and "DIFFERENT company" in text
+
+
+def test_fewshot_prompt_puts_examples_before_the_case(case, box):
+    agent = SearchAgent(MockBackend(), fewshot=("EXAMPLES BLOCK", ["X:1"]))
+    (rec,) = agent.run([case], "qual-fewshot", {case.case_id: box})
+    assert rec["knowledge"] == "fewshot" and rec["static_ids"] == ["X:1"] and rec["n_search"] == 0
+    p = build_prompt(case.packet, "qual-fewshot", static_context="EXAMPLES BLOCK")
+    assert p.index("EXAMPLES BLOCK") < p.index("company under review") < p.index(case.packet[:40])
+    with pytest.raises(ValueError):
+        SearchAgent(MockBackend()).run([case], "perf-fewshot", {case.case_id: box})
